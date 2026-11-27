@@ -1,0 +1,15 @@
+Source: ssh-proxy
+Section: net
+Priority: optional
+Maintainer: ssh-proxy maintainers <maintainers@ssh-proxy.invalid>
+Build-Depends: golang-go (>= 2:1.19~)
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: ssh-proxy
+Architecture: linux-any
+Depends: dbus-user-session, iproute2, openssh-client, systemd
+Description: per-user SSH tunnel manager
+ Manage local, remote, and SOCKS forwarding through OpenSSH with a
+ terminal dashboard and a scriptable CLI. A user service supervises
+ connections and restores enabled profiles on restart.

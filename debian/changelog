@@ -1,0 +1,5 @@
+ssh-proxy (0.1.0) unstable; urgency=medium
+
+  * Package the SSH tunnel manager and its systemd user service.
+
+ -- ssh-proxy maintainers <maintainers@ssh-proxy.invalid>  Wed, 25 Nov 2026 00:00:00 +0000

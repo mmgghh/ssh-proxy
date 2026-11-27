@@ -1,0 +1,49 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/architecture.mk
+
+build_dir := debian/.build
+package_dir := debian/ssh-proxy
+doc_dir := $(package_dir)/usr/share/doc/ssh-proxy
+go_root := $(shell GOENV=off GOTOOLCHAIN=local go env GOROOT)
+go_source_package := $(patsubst go-%,golang-%-src,$(notdir $(go_root)))
+go_copyright := $(go_root)/../../share/doc/$(go_source_package)/copyright
+
+export CGO_ENABLED = 0
+export GOENV = off
+export GOPROXY = off
+export GOSUMDB = off
+export GOTOOLCHAIN = local
+export GOWORK = off
+export GOCACHE ?= $(CURDIR)/$(build_dir)/cache
+
+.PHONY: build build-arch build-indep binary binary-arch binary-indep clean
+
+build: build-arch build-indep
+
+build-arch:
+	test "$(DEB_BUILD_ARCH)" = "$(DEB_HOST_ARCH)"
+	mkdir -p $(build_dir)
+	go build -trimpath -buildvcs=false -ldflags="-s -w" -o $(build_dir)/ssh-proxy ./cmd/ssh-proxy
+
+build-indep:
+
+binary: binary-arch binary-indep
+
+binary-arch: build-arch
+	install -D -m 0755 $(build_dir)/ssh-proxy $(package_dir)/usr/bin/ssh-proxy
+	install -D -m 0644 packaging/systemd/user/ssh-proxy.service $(package_dir)/usr/lib/systemd/user/ssh-proxy.service
+	install -m 0644 -D debian/copyright $(doc_dir)/copyright
+	install -m 0644 "$(go_copyright)" $(doc_dir)/copyright-go
+	install -m 0644 README.md $(doc_dir)/README.md
+	gzip -9n -c debian/changelog > $(doc_dir)/changelog.gz
+	mkdir -p $(package_dir)/DEBIAN
+	dpkg-gencontrol -pssh-proxy -P$(package_dir)
+	cd $(package_dir) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
+	dpkg-deb --build --root-owner-group $(package_dir) ..
+
+binary-indep:
+
+clean:
+	rm -rf -- $(build_dir) $(package_dir)
+	rm -f -- debian/files

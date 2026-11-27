@@ -1,0 +1,19 @@
+Include "{{fixture}}/fragments/*.conf"
+Include "{{fixture}}/missing/*.conf"
+Host="demo" demo-alt !demo-blocked demo-blocked demo-*
+    HostName %h.example.invalid
+    IdentityFile "~/.ssh/fixture identity"
+    IdentityFile ~/.ssh/fixture_secondary
+    ProxyCommand fixture-proxy --target "%h:%p"
+    LocalForward 127.0.0.1:24120 127.0.0.1:18001
+    LocalForward [::1]:24121 [::1]:18002
+    RemoteForward 127.0.0.1:24122 127.0.0.1:18003
+    RemoteForward 24125
+    DynamicForward 127.0.0.1:24123
+    DynamicForward 24124
+    Include "{{fixture}}/conditional.conf"
+    LogLevel ERROR
+Host demo demo-alt
+    Port 24999
+Host *
+    Port 24199

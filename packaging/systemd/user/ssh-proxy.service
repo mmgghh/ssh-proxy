@@ -1,0 +1,16 @@
+[Unit]
+Description=SSH tunnel manager
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/ssh-proxy daemon
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+# Let the daemon reap its SSH process groups. Kill any remaining service
+# processes if the daemon exits or exceeds the stop timeout.
+KillMode=mixed
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=default.target
