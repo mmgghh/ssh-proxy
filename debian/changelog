@@ -1,3 +1,9 @@
+ssh-proxy (0.1.1) unstable; urgency=medium
+
+  * Use responsive keepalive and retry defaults when no preference is set.
+
+ -- ssh-proxy maintainers <maintainers@ssh-proxy.invalid>  Fri, 27 Nov 2026 14:40:45 +0330
+
 ssh-proxy (0.1.0) unstable; urgency=medium
 
   * Package the SSH tunnel manager and its systemd user service.

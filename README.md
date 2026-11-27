@@ -368,10 +368,13 @@ A fixed forward also has a `target` object with `host` and `port`.
 
 ### Keepalive, retry and health checks
 
-The default keepalive sends a check every 30 seconds with a count of 3.
-Imported OpenSSH keepalive values take precedence over those defaults.
-The default retry policy starts at 1 second, caps the delay at 60 seconds,
-resets the backoff after a 30-second stable run and uses 20% jitter.
+The default keepalive sends a check every 15 seconds with a count of 2.
+Imported OpenSSH keepalive values take precedence when they differ from
+OpenSSH's unset values (`ServerAliveInterval 0` and `ServerAliveCountMax 3`).
+To intentionally disable keepalives, set a profile policy override with an
+interval of zero. The default retry policy starts at 1 second, caps the delay
+at 15 seconds, resets the backoff after a 30-second stable run and uses 20%
+jitter.
 
 An explicit `policy` replaces that full policy. JSON durations are integers
 in nanoseconds. The following example gives an HTTP health check on a local

@@ -91,7 +91,7 @@ func TestManagerRestoresDesiredStateAndPinsSettings(t *testing.T) {
 	}
 	p.Overrides.Policy.Keepalive.Count = 10
 	policy.Keepalive.Count = 7
-	if m.State().Profiles[0].Overrides.Policy.Keepalive.Count != 3 {
+	if m.State().Profiles[0].Overrides.Policy.Keepalive.Count != 2 {
 		t.Fatal("registration retained caller-owned policy")
 	}
 	if err := m.SetDesired(p.ID, true); err != nil {

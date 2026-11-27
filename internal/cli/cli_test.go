@@ -438,6 +438,13 @@ func TestRegisterSSHCommand(t *testing.T) {
 		t.Fatalf("forwards = %#v, want %#v", effective.Forwards, want)
 	}
 	runCLI(t, client, 0, "register", "--name", "simple", "--", "ssh", "-J", "x", "-D", "1080", "z")
+	state, err = store.Load()
+	if err != nil || len(state.Profiles) != 2 {
+		t.Fatalf("reload simple = %+v, %v", state, err)
+	}
+	if got := state.Profiles[1].Effective().Policy.Keepalive; got != (profile.KeepalivePolicy{Interval: 15 * time.Second, Count: 2}) {
+		t.Fatalf("simple registration keepalive = %+v", got)
+	}
 }
 
 func TestRegisterRejectsInvalidSSHCommands(t *testing.T) {
@@ -498,6 +505,30 @@ func TestRegisterSSHAliasRequiresConsentForResolution(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatalf("approved resolution did not run Match exec: %v", err)
+	}
+}
+
+func TestRegisterSSHAliasUsesDefaultKeepaliveWhenConfigIsSilent(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH client unavailable")
+	}
+	dir := cliStore(t)
+	client, store := registrationClient(t, dir)
+	config := filepath.Join(dir, "fixture.conf")
+	if err := os.WriteFile(config, []byte("Host fixture\n  HostName 127.0.0.1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runCLI(t, client, 0, "register", "--name", "default", "--config", config, "--allow-match-exec", "--", "ssh", "fixture")
+	runCLI(t, client, 0, "register", "--name", "disabled", "--config", config, "--allow-match-exec", "--", "ssh", "-o", "ServerAliveInterval=0", "fixture")
+	state, err := store.Load()
+	if err != nil || len(state.Profiles) != 2 {
+		t.Fatalf("registered profiles = %+v, %v", state, err)
+	}
+	if got := state.Profiles[0].Effective().Policy.Keepalive; got != (profile.KeepalivePolicy{Interval: 15 * time.Second, Count: 2}) {
+		t.Fatalf("unconfigured alias keepalive = %+v", got)
+	}
+	if got := state.Profiles[1].Effective().Policy.Keepalive; got != (profile.KeepalivePolicy{Interval: 0, Count: 2}) {
+		t.Fatalf("explicit command keepalive = %+v", got)
 	}
 }
 

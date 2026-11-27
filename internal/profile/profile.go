@@ -124,9 +124,9 @@ type RetryPolicy struct {
 
 func DefaultPolicy() Policy {
 	return Policy{
-		Keepalive: KeepalivePolicy{Interval: 30 * time.Second, Count: 3},
+		Keepalive: KeepalivePolicy{Interval: 15 * time.Second, Count: 2},
 		Retry: RetryPolicy{
-			Enabled: true, InitialDelay: time.Second, MaxDelay: 60 * time.Second,
+			Enabled: true, InitialDelay: time.Second, MaxDelay: 15 * time.Second,
 			StableAfter: 30 * time.Second, Jitter: 0.2,
 		},
 	}
@@ -153,10 +153,11 @@ func (p Profile) Effective() Effective {
 		effective.ConfigPath = p.Source.ConfigPath
 		effective.Alias = p.Source.Alias
 		effective.Options = cloneOptions(p.Source.Baseline.Options)
-		if interval, ok := optionInt(effective.Options, "serveraliveinterval"); ok {
+		interval, hasInterval := optionInt(effective.Options, "serveraliveinterval")
+		if hasInterval && interval != 0 {
 			effective.Policy.Keepalive.Interval = time.Duration(interval) * time.Second
 		}
-		if count, ok := optionInt(effective.Options, "serveralivecountmax"); ok {
+		if count, ok := optionInt(effective.Options, "serveralivecountmax"); ok && (count != 3 || hasInterval && interval != 0) {
 			effective.Policy.Keepalive.Count = count
 		}
 	}

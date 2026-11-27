@@ -36,6 +36,34 @@ func TestEffectiveProfileUsesOverrides(t *testing.T) {
 	}
 }
 
+func TestEffectivePolicyUsesResponsiveDefaultsWithoutSSHPreference(t *testing.T) {
+	manual := Profile{ID: "manual", Name: "manual", Manual: Connection{Host: "manual.test"}}
+	imported := exampleImportedProfile(t)
+	imported.Source.Baseline.Options["serveraliveinterval"] = []string{"0"}
+	imported.Source.Baseline.Options["serveralivecountmax"] = []string{"3"}
+	for _, p := range []Profile{manual, imported} {
+		policy := p.Effective().Policy
+		if policy.Keepalive != (KeepalivePolicy{Interval: 15 * time.Second, Count: 2}) ||
+			policy.Retry.InitialDelay != time.Second || policy.Retry.MaxDelay != 15*time.Second ||
+			policy.Retry.StableAfter != 30*time.Second || policy.Retry.Jitter != 0.2 {
+			t.Errorf("%s policy = %+v", p.Name, policy)
+		}
+	}
+}
+
+func TestEffectivePolicyKeepsImportedKeepalivePreference(t *testing.T) {
+	p := exampleImportedProfile(t)
+	p.Source.Baseline.Options["serveraliveinterval"] = []string{"0"}
+	p.Source.Baseline.Options["serveralivecountmax"] = []string{"5"}
+	if got := p.Effective().Policy.Keepalive; got != (KeepalivePolicy{Interval: 15 * time.Second, Count: 5}) {
+		t.Fatalf("partial imported keepalive = %+v", got)
+	}
+	p.Source.Baseline.Options["serveraliveinterval"] = []string{"60"}
+	if got := p.Effective().Policy.Keepalive; got != (KeepalivePolicy{Interval: 60 * time.Second, Count: 5}) {
+		t.Fatalf("explicit imported keepalive = %+v", got)
+	}
+}
+
 func TestEffectiveProfileOwnsLaunchSnapshot(t *testing.T) {
 	p := exampleImportedProfile(t)
 	snapshot := p.Effective()

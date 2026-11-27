@@ -228,19 +228,15 @@ func sshForwardKind(option rune) profile.ForwardKind {
 }
 
 func (c *sshCommand) inheritKeepalive(config sshconfig.Effective) {
-	for _, setting := range []struct {
-		key   string
-		field **int
-	}{
-		{"serveraliveinterval", &c.interval},
-		{"serveralivecountmax", &c.count},
-	} {
-		if *setting.field == nil {
-			if n, err := strconv.ParseUint(config.First(setting.key), 10, 31); err == nil {
-				number := int(n)
-				*setting.field = &number
-			}
-		}
+	interval, intervalErr := strconv.ParseUint(config.First("serveraliveinterval"), 10, 31)
+	if c.interval == nil && intervalErr == nil && interval != 0 {
+		number := int(interval)
+		c.interval = &number
+	}
+	count, countErr := strconv.ParseUint(config.First("serveralivecountmax"), 10, 31)
+	if c.count == nil && countErr == nil && (count != 3 || intervalErr == nil && interval != 0) {
+		number := int(count)
+		c.count = &number
 	}
 }
 
