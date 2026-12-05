@@ -1,9 +1,22 @@
-# SSH Proxy
+# SSH Proxy – OpenSSH tunnel manager for Linux
 
-SSH Proxy manages OpenSSH tunnels through a terminal dashboard and CLI. A
-systemd user service runs the tunnels and restores enabled profiles on restart.
-It supports local, remote and SOCKS forwarding through direct or jump-host
-connections. It runs on Linux with systemd user services.
+Save, start, and monitor SSH port forwards from a terminal dashboard or CLI.
+A systemd user service supervises OpenSSH and restores enabled tunnel profiles
+when the service restarts.
+
+- Manage local TCP, remote TCP, and dynamic SOCKS forwarding, with direct
+  connections or OpenSSH jump hosts.
+- Import an existing `~/.ssh/config` host alias, save an `ssh` command as a
+  profile, or enter the connection details manually.
+- Check tunnel status from the dashboard or scripts. Preview and rehearse
+  a move from an existing systemd tunnel unit before switching over.
+
+Use it to reach a development service through an SSH host you administer or to
+keep frequently used port forwards running after you close the dashboard.
+
+[Quick start](#quick-start) · [Build from source](#build-and-install-on-debian) ·
+[Forwarding examples](#forwarding-examples) · [Troubleshooting](#operate-and-troubleshoot-tunnels) ·
+[Migrate a systemd tunnel](#preview-and-rehearse-a-migration)
 
 ## Install on Debian or Ubuntu
 
@@ -24,23 +37,27 @@ and `ssh-proxy` commands; only the APT command needs `sudo`. APT installs
 the required OpenSSH, systemd, D-Bus user session, and `iproute2` packages.
 The service keeps enabled tunnels running after the dashboard closes.
 
-To get started with an existing OpenSSH `Host` alias, import it in the
-dashboard with `i`, or use:
+## Quick start
+
+Suppose an SSH host you can reach as `devhost` runs a development web service
+on its loopback port 8000. With the user service running, save a local port
+forward, start it, and check its status.
 
 ```sh
-ssh-proxy import --alias YOUR_ALIAS --allow-match-exec --apply
-ssh-proxy on YOUR_ALIAS
-ssh-proxy status --text YOUR_ALIAS
+ssh-proxy register --name dev-web -- ssh -NT -L 127.0.0.1:8080:127.0.0.1:8000 devhost
+ssh-proxy on dev-web
+ssh-proxy status --text dev-web
 ```
 
-Only allow `Match exec` for SSH config files you trust. SSH Proxy needs a
-working SSH key or another noninteractive OpenSSH authentication method and
-a verified server host key before it can start a tunnel. See
-[Import from OpenSSH config](#import-from-openssh-config) and
-[Operate and troubleshoot tunnels](#operate-and-troubleshoot-tunnels) for
-more options.
+When the tunnel is running, open `http://127.0.0.1:8080`. Run
+`ssh-proxy off dev-web` when you no longer need it. Replace `devhost` with
+your own OpenSSH alias and choose a free local port.
 
-### Update from a release
+SSH Proxy needs noninteractive OpenSSH authentication and a verified server
+host key. If you already store your forwards in `~/.ssh/config`, see
+[Import from OpenSSH config](#import-from-openssh-config).
+
+## Update from a release
 
 Download the new `.deb` from the [releases page](https://github.com/mmgghh/ssh-proxy/releases)
 and install it with `sudo apt install ./ssh-proxy_*_amd64.deb`. Then run
@@ -660,3 +677,7 @@ systemctl --user daemon-reload
 
 Package removal keeps profile data at
 `${XDG_STATE_HOME:-$HOME/.local/state}/ssh-proxy/state.json`.
+
+## License
+
+[MIT](LICENSE)
