@@ -95,6 +95,24 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/v1/profiles":
 		a.profiles(w, r)
+	case r.URL.Path == "/v1/profile-export" && r.Method == http.MethodPost:
+		var selectors []string
+		if err := readJSON(w, r, &selectors); err != nil {
+			writeOperation(w, err)
+			return
+		}
+		bundle, err := a.Manager.ExportProfiles(selectors)
+		if err != nil {
+			writeOperation(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, bundle)
+	case r.URL.Path == "/v1/profile-import" && r.Method == http.MethodPost:
+		bundle, err := profile.DecodeBundle(r.Body)
+		if err == nil {
+			err = a.Manager.ImportProfiles(bundle)
+		}
+		writeOperation(w, err)
 	case r.URL.Path == "/v1/profile-selector" && r.Method == http.MethodGet:
 		view, err := a.Manager.Resolve(r.URL.Query().Get("profile"))
 		if err != nil {

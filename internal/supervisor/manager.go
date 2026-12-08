@@ -42,6 +42,7 @@ type Manager struct {
 	options   RuntimeOptions
 	closed    bool
 	done      chan struct{}
+	deleting  map[profile.ID]bool
 	deletions sync.WaitGroup
 }
 
@@ -55,7 +56,10 @@ func OpenManager(store profile.Store, transport Transport, opts RuntimeOptions) 
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{store: store, transport: transport, options: opts, done: make(chan struct{})}
+	m := &Manager{
+		store: store, transport: transport, options: opts,
+		done: make(chan struct{}), deleting: make(map[profile.ID]bool),
+	}
 	m.adopt(state)
 	for _, p := range state.Profiles {
 		if p.DesiredOn {
@@ -253,10 +257,14 @@ func (m *Manager) Delete(id profile.ID) error {
 		return err
 	}
 	// Close shares the manager lock and must also wait for removed runtimes.
+	m.deleting[id] = true
 	m.deletions.Add(1)
 	m.mu.Unlock()
 	defer m.deletions.Done()
 	e.run.Off()
+	m.mu.Lock()
+	delete(m.deleting, id)
+	m.mu.Unlock()
 	return err
 }
 
@@ -334,8 +342,17 @@ func (m *Manager) Status(id profile.ID) (View, error) {
 func (m *Manager) Resolve(selector string) (View, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	p, err := m.resolveProfile(selector)
+	if err != nil {
+		return View{}, err
+	}
+	return m.view(m.entries[p.ID]), nil
+}
+
+// resolveProfile runs with mu held.
+func (m *Manager) resolveProfile(selector string) (profile.Profile, error) {
 	if e := m.entries[profile.ID(selector)]; e != nil {
-		return m.view(e), nil
+		return m.state.Profiles[e.index], nil
 	}
 	var matches []profile.Profile
 	for _, p := range m.state.Profiles {
@@ -345,15 +362,15 @@ func (m *Manager) Resolve(selector string) (View, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return View{}, ErrNotFound
+		return profile.Profile{}, ErrNotFound
 	case 1:
-		return m.view(m.entries[matches[0].ID]), nil
+		return matches[0], nil
 	default:
 		labels := make([]string, 0, len(matches))
 		for _, p := range matches {
 			labels = append(labels, fmt.Sprintf("%s (%q)", p.ID, p.Name))
 		}
-		return View{}, fmt.Errorf("%w %q: %s; use a profile ID", ErrAmbiguous, selector, strings.Join(labels, ", "))
+		return profile.Profile{}, fmt.Errorf("%w %q: %s; use a profile ID", ErrAmbiguous, selector, strings.Join(labels, ", "))
 	}
 }
 

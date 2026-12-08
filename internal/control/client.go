@@ -28,6 +28,16 @@ func (c Client) List(ctx context.Context) ([]View, error) {
 	return views, err
 }
 
+func (c Client) ExportProfiles(ctx context.Context, selectors []string) (profile.Bundle, error) {
+	var bundle profile.Bundle
+	err := c.call(ctx, http.MethodPost, "/v1/profile-export", selectors, &bundle)
+	return bundle, err
+}
+
+func (c Client) ImportProfiles(ctx context.Context, bundle profile.Bundle) error {
+	return c.call(ctx, http.MethodPost, "/v1/profile-import", bundle, nil)
+}
+
 func (c Client) Status(ctx context.Context, id profile.ID) (View, error) {
 	var view View
 	err := c.call(ctx, http.MethodGet, profilePath(id), nil, &view)

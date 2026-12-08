@@ -1,8 +1,9 @@
-# SSH Proxy – OpenSSH tunnel manager for Linux
+# SSH Proxy – OpenSSH tunnel manager for Linux and Android
 
 Save, start, and monitor SSH port forwards from a terminal dashboard or CLI.
-A systemd user service supervises OpenSSH and restores enabled tunnel profiles
-when the service restarts.
+A daemon supervises OpenSSH and restores enabled tunnel profiles when it
+restarts. On Linux it can run as a systemd user service. On Android it runs
+in Termux.
 
 - Manage local TCP, remote TCP, and dynamic SOCKS forwarding, with direct
   connections or OpenSSH jump hosts.
@@ -14,7 +15,8 @@ when the service restarts.
 Use it to reach a development service through an SSH host you administer or to
 keep frequently used port forwards running after you close the dashboard.
 
-[Quick start](#quick-start) · [Build from source](#build-and-install-on-debian) ·
+[Android / Termux](#install-on-android-with-termux) · [Quick start](#quick-start) ·
+[Build from source](#build-and-install-on-debian) · [Export and import profiles](#export-and-import-saved-profiles) ·
 [Forwarding examples](#forwarding-examples) · [Troubleshooting](#operate-and-troubleshoot-tunnels) ·
 [Migrate a systemd tunnel](#preview-and-rehearse-a-migration)
 
@@ -40,7 +42,7 @@ The service keeps enabled tunnels running after the dashboard closes.
 ## Quick start
 
 Suppose an SSH host you can reach as `devhost` runs a development web service
-on its loopback port 8000. With the user service running, save a local port
+on its loopback port 8000. With the daemon running, save a local port
 forward, start it, and check its status.
 
 ```sh
@@ -66,37 +68,89 @@ reconnects active tunnels; saved profiles remain in the user's state directory.
 
 ## Install on Android with Termux
 
-In a standard Termux installation (the `com.termux` app), open a source
-checkout in Termux's private storage and build with Termux's Go and OpenSSH
-packages.
+Install the standard Termux app (`com.termux`) from [F-Droid][termux-fdroid]
+or [Termux's GitHub releases][termux-releases]. SSH Proxy runs inside
+Termux without root or systemd.
+
+### 1. Install SSH Proxy
+
+Open Termux and paste this block. It builds SSH Proxy in Termux's private
+home directory and installs it as the `ssh-proxy` command.
 
 ```sh
-pkg install golang openssh
-CGO_ENABLED=0 go build -o "$PREFIX/bin/ssh-proxy" ./cmd/ssh-proxy
+pkg update && pkg install git golang openssh &&
+  cd "$HOME" &&
+  git clone https://github.com/mmgghh/ssh-proxy.git &&
+  cd ssh-proxy &&
+  go build -o "$PREFIX/bin/ssh-proxy" ./cmd/ssh-proxy
 ```
 
-Start the daemon in one Termux session. Use a short runtime path to leave
-room for OpenSSH's Unix socket names.
+Confirm the installation with `ssh-proxy --help`.
+
+### 2. Open the dashboard
+
+In the first Termux session, start the daemon that manages the tunnels.
+Leave this session open. It is normal for the command to stay running
+without showing a prompt.
 
 ```sh
 export XDG_RUNTIME_DIR="$HOME/.run"
-mkdir -m 700 -p "$XDG_RUNTIME_DIR"
-ssh-proxy daemon
+mkdir -m 700 -p "$XDG_RUNTIME_DIR" && ssh-proxy daemon
 ```
 
-In a second session, use the same runtime directory to manage your profiles.
+Swipe in from the left edge of Termux and tap **New session**. In the new
+session, use the same runtime directory and open the dashboard.
 
 ```sh
 export XDG_RUNTIME_DIR="$HOME/.run"
 ssh-proxy dashboard
 ```
 
-Use the dashboard to add or import profiles and watch tunnel status. You can
-also use `ssh-proxy list --text` and `ssh-proxy status --text PROFILE`.
-Set up SSH key authentication and verify your server's host key with OpenSSH
-before enabling a profile. Closing the dashboard leaves the daemon running in
-its own session. If Android stops Termux, restart the daemon to reconnect
-enabled profiles.
+Press `n` to add a profile, `i` to import one from `~/.ssh/config`, or
+`q` to return to the shell. You can also manage profiles with the CLI from
+this session. If you see “daemon unavailable,” check that the first session
+is still running and both sessions use the same `XDG_RUNTIME_DIR`.
+
+### 3. Try a tunnel
+
+From the second session, run `ssh user@server.example.com exit` with your
+own SSH login or alias. Verify the server's fingerprint before accepting a
+new host key. Then try `ssh -o BatchMode=yes user@server.example.com exit`
+with that same login. It should finish without asking for a password or
+passphrase. If you use an SSH agent, start the daemon from a session that can
+access it.
+
+For example, if your SSH server runs a web service on its loopback port
+8000, forward port 8080 on your phone to it. Replace the example SSH login
+with your own.
+
+```sh
+ssh-proxy register --name phone-web -- ssh -NT -L 127.0.0.1:8080:127.0.0.1:8000 user@server.example.com
+ssh-proxy on phone-web
+ssh-proxy status --text phone-web
+```
+
+Once the profile is running, open `http://127.0.0.1:8080` in your phone's
+browser. Run `ssh-proxy off phone-web` to turn the tunnel off.
+
+### Stop, restart, or update
+
+Quitting the dashboard leaves tunnels running. To stop the daemon and all
+active tunnels, return to its session and press **Ctrl+C**. If Android stops
+Termux or you reboot, repeat step 2. The daemon reconnects profiles you
+left turned on.
+
+To update, stop the daemon, then run this block before repeating step 2.
+Saved profiles are kept.
+
+```sh
+cd "$HOME/ssh-proxy" &&
+  git pull --ff-only &&
+  go build -o "$PREFIX/bin/ssh-proxy" ./cmd/ssh-proxy
+```
+
+[termux-fdroid]: https://f-droid.org/packages/com.termux/
+[termux-releases]: https://github.com/termux/termux-app/releases
 
 ## Build and install on Debian
 
@@ -158,6 +212,7 @@ ssh-proxy list --text
 | You already have a `Host` alias in OpenSSH config | [Import the alias](#import-from-openssh-config). |
 | You already have an `ssh` tunnel command | [Register the SSH command](#register-from-ssh-arguments). |
 | You know the server address, SSH user and port | [Register a manual profile](#register-a-manual-profile). |
+| You have an SSH Proxy export file | [Import saved profiles](#export-and-import-saved-profiles). |
 | You already have a profile and want to change it | [Edit the profile](#edit-a-profile). |
 | A systemd unit already runs the tunnel | [Preview and rehearse a migration](#preview-and-rehearse-a-migration). |
 
@@ -176,6 +231,35 @@ want to rename.
 
 Hostnames under `example.com` and the LAN addresses are examples. Use the
 actual SSH endpoint, service address and port for your setup.
+
+## Export and import saved profiles
+
+Use a JSON file to back up profiles or move them between installations,
+including Termux. Run each command while its local daemon is running.
+
+```sh
+ssh-proxy export --output work.json 'Work tunnel'
+ssh-proxy export --output selected.json 'Work tunnel' 'Home SOCKS'
+ssh-proxy export --output all-profiles.json
+ssh-proxy import --file selected.json
+```
+
+Select profiles by exact name, ID, or OpenSSH alias. Leave out the selectors
+to export all profiles. `--output` creates a private file and refuses to
+overwrite an existing one. Omit it to write the JSON to standard output.
+
+An import adds every profile in the file in the off state. A duplicate
+name or ID rejects the entire import. If an older installation exported
+profiles with the same name, give each a unique `name` in the JSON file.
+Use `ssh-proxy list --text` to see the results and `ssh-proxy on PROFILE`
+to start the tunnel you want.
+
+The file includes saved connection settings, forwards, policy, and
+references to local SSH config or identity files. Set up those files and
+server host keys on the destination. If the paths differ, update
+`config_path` or `identity_file` in the exported JSON before importing.
+Only import files you trust and keep exports private. They can contain
+SSH options and private hostnames. Private key files are never copied.
 
 ## Import from OpenSSH config
 
@@ -590,8 +674,8 @@ and `list` return JSON.
 
 In the dashboard, use the arrow keys to select
 a profile, Enter for details, `o` to turn it on, `x` to turn it off,
-`r` to reconnect, `h` for history and `q` to quit. Tunnels run under the
-user service after the dashboard closes.
+`r` to reconnect, `h` for history and `q` to quit. Tunnels keep running
+while the daemon is active.
 
 If a tunnel fails to start, use `history` to distinguish configuration,
 authentication, host key and forwarding problems. For a forwarding error,

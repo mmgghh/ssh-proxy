@@ -29,6 +29,9 @@ const usage = `Usage: ssh-proxy COMMAND [OPTIONS]
                                  Register a profile from SSH arguments
   edit PROFILE                   Edit a profile (see edit --help)
   delete PROFILE                 Delete a managed profile and stop its tunnel
+  export [--output FILE] [PROFILE ...]
+                                 Export selected profiles (defaults to all)
+  import --file FILE             Add profiles from a JSON export
   import [OPTIONS]               Review an OpenSSH config import as JSON (use --apply to apply)
   refresh [OPTIONS]              Review imported profile changes as JSON (use --apply to apply)
   migrate --unit UNIT [OPTIONS]  Preview migration from effective systemd units as JSON
@@ -77,6 +80,8 @@ func runCommand(ctx context.Context, client control.Client, command string, args
 		return register(ctx, client, args, out)
 	case "edit":
 		return edit(ctx, client, args, out)
+	case "export":
+		return exportProfiles(ctx, client, args, out)
 	case "import", "refresh":
 		return preview(ctx, client, command, args, out)
 	}
@@ -171,12 +176,31 @@ func preview(ctx context.Context, client control.Client, command string, args []
 	opts := profile.ImportOptions{Refresh: command == "refresh"}
 	flags.BoolVar(&opts.AllowMatchExec, "allow-match-exec", false, "Allow OpenSSH to run configured Match exec commands during resolution")
 	flags.Var((*aliases)(&opts.Aliases), "alias", "Preview a selected alias (repeatable, defaults to all)")
+	var bundlePath string
+	if command == "import" {
+		flags.StringVar(&bundlePath, "file", "", "Add saved profiles from a JSON export, initially off")
+	}
 	help, err := parse(flags, args, out)
 	if err != nil || help {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return usageError("unexpected arguments")
+	}
+	var fileSelected bool
+	flags.Visit(func(opt *flag.Flag) {
+		if opt.Name == "file" {
+			fileSelected = true
+		}
+	})
+	if fileSelected {
+		if bundlePath == "" {
+			return usageError("--file requires a nonempty file path")
+		}
+		if flags.NFlag() != 1 {
+			return usageError("--file cannot be combined with OpenSSH import options")
+		}
+		return importProfiles(ctx, client, bundlePath, out)
 	}
 	if *path != "" {
 		*path, err = filepath.Abs(*path)
