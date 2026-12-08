@@ -20,3 +20,9 @@ jobs:
         run: test -z "$(gofmt -l cmd internal tests)"
       - name: Run tests
         run: go test -p 1 ./...
+      - name: Build for Android ARM64
+        env:
+          CGO_ENABLED: '0'
+          GOOS: android
+          GOARCH: arm64
+        run: go build -o "$RUNNER_TEMP/ssh-proxy-android-arm64" ./cmd/ssh-proxy

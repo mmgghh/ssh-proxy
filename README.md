@@ -64,6 +64,40 @@ and install it with `sudo apt install ./ssh-proxy_*_amd64.deb`. Then run
 `systemctl --user restart ssh-proxy.service` as the tunnel owner. This briefly
 reconnects active tunnels; saved profiles remain in the user's state directory.
 
+## Install on Android with Termux
+
+In a standard Termux installation (the `com.termux` app), open a source
+checkout in Termux's private storage and build with Termux's Go and OpenSSH
+packages.
+
+```sh
+pkg install golang openssh
+CGO_ENABLED=0 go build -o "$PREFIX/bin/ssh-proxy" ./cmd/ssh-proxy
+```
+
+Start the daemon in one Termux session. Use a short runtime path to leave
+room for OpenSSH's Unix socket names.
+
+```sh
+export XDG_RUNTIME_DIR="$HOME/.run"
+mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+ssh-proxy daemon
+```
+
+In a second session, use the same runtime directory to manage your profiles.
+
+```sh
+export XDG_RUNTIME_DIR="$HOME/.run"
+ssh-proxy dashboard
+```
+
+Use the dashboard to add or import profiles and watch tunnel status. You can
+also use `ssh-proxy list --text` and `ssh-proxy status --text PROFILE`.
+Set up SSH key authentication and verify your server's host key with OpenSSH
+before enabling a profile. Closing the dashboard leaves the daemon running in
+its own session. If Android stops Termux, restart the daemon to reconnect
+enabled profiles.
+
 ## Build and install on Debian
 
 Build from a source checkout on Debian 12 or later with Go 1.19 or later.

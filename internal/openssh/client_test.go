@@ -10,6 +10,30 @@ import (
 	"github.com/mmgghh/ssh-proxy/internal/profile"
 )
 
+func TestPrivateAncestorsWithAppSandbox(t *testing.T) {
+	androidData := t.TempDir()
+	if err := os.Chmod(androidData, 0771); err != nil {
+		t.Fatal(err)
+	}
+	sandbox := filepath.Join(androidData, "com.termux")
+	runtimeDir := filepath.Join(sandbox, "files", "home", ".run")
+	if err := os.MkdirAll(runtimeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !privateAncestors(runtimeDir, sandbox) {
+		t.Fatal("an app-private runtime directory should work below Android's system-managed data directory")
+	}
+	if privateAncestors(runtimeDir, "") {
+		t.Fatal("the Linux ancestor check should still reject a group-writable ancestor")
+	}
+	if err := os.Chmod(sandbox, 0770); err != nil {
+		t.Fatal(err)
+	}
+	if privateAncestors(runtimeDir, sandbox) {
+		t.Fatal("a group-writable app sandbox should be rejected")
+	}
+}
+
 func TestPlannedCommandWithholdsNativeRouteValues(t *testing.T) {
 	for _, tc := range []struct{ key, secret, marker string }{
 		{"proxycommand", "proxy-helper --token private-value", "ProxyCommand=<redacted>"},

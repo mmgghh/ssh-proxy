@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -13,6 +14,8 @@ import (
 	"github.com/mmgghh/ssh-proxy/internal/sshconfig"
 	"github.com/mmgghh/ssh-proxy/internal/supervisor"
 )
+
+const termuxAppDataDir = "/data/data/com.termux"
 
 func validSettings(id profile.ID, settings profile.Effective) bool {
 	p := profile.Profile{
@@ -47,7 +50,11 @@ func (c Client) makeAttemptDir() (string, error) {
 	if !shellSafePath(runtimeDir) {
 		return "", configurationError("runtime directory must have a shell-safe absolute path")
 	}
-	if !privateAncestors(filepath.Dir(runtimeDir)) {
+	var sandbox string
+	if runtime.GOOS == "android" {
+		sandbox = termuxAppDataDir
+	}
+	if !privateAncestors(filepath.Dir(runtimeDir), sandbox) {
 		return "", configurationError("runtime directory has an unsafe parent")
 	}
 	if err := os.Mkdir(runtimeDir, 0700); err != nil && !os.IsExist(err) {
@@ -68,17 +75,23 @@ func owner(info os.FileInfo) int {
 	return int(info.Sys().(*syscall.Stat_t).Uid)
 }
 
-func privateAncestors(path string) bool {
+func privateAncestors(path, appSandbox string) bool {
 	for {
 		info, err := os.Lstat(path)
 		if err != nil || !info.IsDir() ||
 			(info.Mode().Perm()&0022 != 0 && (path != "/tmp" || info.Mode()&os.ModeSticky == 0)) {
 			return false
 		}
+		// Android isolates this app-owned directory from other app UIDs.
+		// Its system-managed parents do not follow Linux home permissions.
+		uid := owner(info)
+		if path == appSandbox {
+			return uid == os.Geteuid()
+		}
 		// Standard system directories can appear under an unmapped
 		// UID inside a Linux user namespace. Intermediate directories
 		// must still belong to this user or to root.
-		if uid := owner(info); uid != 0 && uid != os.Geteuid() && !systemAncestor(path, info.Mode()) {
+		if uid != 0 && uid != os.Geteuid() && !systemAncestor(path, info.Mode()) {
 			return false
 		}
 		parent := filepath.Dir(path)
@@ -158,7 +171,11 @@ func prepareConfig(dir string, settings profile.Effective) (string, error) {
 		return "", configurationError("SSH source configuration is unavailable")
 	}
 	if source == defaultPath {
-		config.WriteString("  Include /etc/ssh/ssh_config\n")
+		systemConfig := "/etc/ssh/ssh_config"
+		if runtime.GOOS == "android" {
+			systemConfig = termuxAppDataDir + "/files/usr/etc/ssh/ssh_config"
+		}
+		fmt.Fprintf(&config, "  Include %s\n", systemConfig)
 	}
 	path := filepath.Join(dir, "config")
 	if err := os.WriteFile(path, []byte(config.String()), 0600); err != nil {
