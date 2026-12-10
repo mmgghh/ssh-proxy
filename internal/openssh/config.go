@@ -11,11 +11,10 @@ import (
 	"time"
 
 	"github.com/mmgghh/ssh-proxy/internal/profile"
+	"github.com/mmgghh/ssh-proxy/internal/runtimepath"
 	"github.com/mmgghh/ssh-proxy/internal/sshconfig"
 	"github.com/mmgghh/ssh-proxy/internal/supervisor"
 )
-
-const termuxAppDataDir = "/data/data/com.termux"
 
 func validSettings(id profile.ID, settings profile.Effective) bool {
 	p := profile.Profile{
@@ -41,18 +40,18 @@ func validSettings(id profile.ID, settings profile.Effective) bool {
 func (c Client) makeAttemptDir() (string, error) {
 	runtimeDir := c.RuntimeDir
 	if runtimeDir == "" {
-		root := os.Getenv("XDG_RUNTIME_DIR")
-		if root == "" {
-			return "", configurationError("private runtime directory is unavailable")
+		var err error
+		runtimeDir, err = runtimepath.Dir()
+		if err != nil {
+			return "", configurationError(err.Error())
 		}
-		runtimeDir = filepath.Join(root, "ssh-proxy")
 	}
 	if !shellSafePath(runtimeDir) {
 		return "", configurationError("runtime directory must have a shell-safe absolute path")
 	}
 	var sandbox string
 	if runtime.GOOS == "android" {
-		sandbox = termuxAppDataDir
+		sandbox = runtimepath.TermuxAppDataDir
 	}
 	if !privateAncestors(filepath.Dir(runtimeDir), sandbox) {
 		return "", configurationError("runtime directory has an unsafe parent")
@@ -173,7 +172,7 @@ func prepareConfig(dir string, settings profile.Effective) (string, error) {
 	if source == defaultPath {
 		systemConfig := "/etc/ssh/ssh_config"
 		if runtime.GOOS == "android" {
-			systemConfig = termuxAppDataDir + "/files/usr/etc/ssh/ssh_config"
+			systemConfig = runtimepath.TermuxAppDataDir + "/files/usr/etc/ssh/ssh_config"
 		}
 		fmt.Fprintf(&config, "  Include %s\n", systemConfig)
 	}

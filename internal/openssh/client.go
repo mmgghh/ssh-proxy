@@ -31,7 +31,7 @@ var (
 )
 
 // Client starts isolated tunnel attempts below a private runtime directory.
-// When RuntimeDir is empty it uses $XDG_RUNTIME_DIR/ssh-proxy.
+// When RuntimeDir is empty it uses the platform's SSH Proxy runtime directory.
 type Client struct {
 	RuntimeDir string
 }

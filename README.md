@@ -94,22 +94,21 @@ Leave this session open. It is normal for the command to stay running
 without showing a prompt.
 
 ```sh
-export XDG_RUNTIME_DIR="$HOME/.run"
-mkdir -m 700 -p "$XDG_RUNTIME_DIR" && ssh-proxy daemon
+ssh-proxy daemon
 ```
 
 Swipe in from the left edge of Termux and tap **New session**. In the new
-session, use the same runtime directory and open the dashboard.
+session, open the dashboard.
 
 ```sh
-export XDG_RUNTIME_DIR="$HOME/.run"
 ssh-proxy dashboard
 ```
 
 Press `n` to add a profile, `i` to import one from `~/.ssh/config`, or
 `q` to return to the shell. You can also manage profiles with the CLI from
 this session. If you see “daemon unavailable,” check that the first session
-is still running and both sessions use the same `XDG_RUNTIME_DIR`.
+is still running. If you previously set `XDG_RUNTIME_DIR` for SSH Proxy,
+remove that setting from both sessions to use the Termux default.
 
 ### 3. Try a tunnel
 

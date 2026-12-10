@@ -8,6 +8,9 @@ description: Inspect and manage saved tunnels with the ssh-proxy CLI. Use for SS
 Use the CLI from the account that owns the running daemon. It reads the
 daemon socket for status and applies profile changes through the daemon.
 Run `ssh-proxy COMMAND --help` to check the installed version's options.
+If the daemon is unavailable, check that it is running and that both
+processes use the same `XDG_RUNTIME_DIR`. In standard Android Termux,
+leave it unset in both sessions to use the app-private default.
 
 ## Inspect profiles and tunnels
 

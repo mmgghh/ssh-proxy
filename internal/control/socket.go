@@ -7,17 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/mmgghh/ssh-proxy/internal/runtimepath"
 )
 
 var ErrDaemonRunning = errors.New("ssh-proxy daemon is already running")
 
 // DefaultPath is shared by the user service, CLI and dashboard.
 func DefaultPath() (string, error) {
-	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(runtimeDir) {
-		return "", errors.New("XDG_RUNTIME_DIR must name an absolute user runtime directory")
+	runtimeDir, err := runtimepath.Dir()
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(runtimeDir, "ssh-proxy", "control.sock"), nil
+	return filepath.Join(runtimeDir, "control.sock"), nil
 }
 
 type Socket struct {
