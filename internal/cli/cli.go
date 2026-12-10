@@ -20,8 +20,9 @@ const usage = `Usage: ssh-proxy COMMAND [OPTIONS]
 
   daemon                         Run the supervisor
   dashboard                      Open the dashboard
-  list [--text]                  List profiles as JSON or in a table
-  status [--text] PROFILE        Show profile details and SSH commands
+  list [--json | --text]          List profiles as JSON or in a table
+  status [--json | --text] PROFILE
+                                 Show profile details and SSH commands
   history PROFILE                Show recent diagnostics as JSON
   register --name NAME --host HOST
                                  Register a manual profile
@@ -97,13 +98,17 @@ func runCommand(ctx context.Context, client control.Client, command string, args
 		return usageError("unknown command (see ssh-proxy --help)")
 	}
 	flags := newFlags(command, operand)
-	var textOutput bool
+	var textOutput, jsonOutput bool
 	if command == "list" || command == "status" {
 		flags.BoolVar(&textOutput, "text", false, "Show human-readable output")
+		flags.BoolVar(&jsonOutput, "json", false, "Show JSON output (the default)")
 	}
 	help, err := parse(flags, args, out)
 	if err != nil || help {
 		return err
+	}
+	if textOutput && jsonOutput {
+		return usageError("--text and --json are mutually exclusive")
 	}
 	if operand == "" {
 		if flags.NArg() != 0 {

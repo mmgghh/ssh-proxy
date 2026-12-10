@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/mmgghh/ssh-proxy/internal/control"
+	"github.com/mmgghh/ssh-proxy/internal/profile"
 )
 
 func desiredText(on bool) string {
@@ -22,15 +23,38 @@ func writeProfileList(out io.Writer, views []control.View) error {
 		return err
 	}
 	table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(table, "NAME\tSSH ALIAS\tDESIRED\tOBSERVED\tID")
+	fmt.Fprintln(table, "NAME\tSSH ALIAS\tDESIRED\tOBSERVED\tHEALTH\tLAST ERROR\tID\tFORWARDS")
 	for _, v := range views {
 		alias := v.Alias
 		if alias == "" {
 			alias = "-"
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", v.Name, alias, desiredText(v.Status.DesiredOn), v.Status.State, v.ID)
+		lastError := string(v.Status.LastError)
+		if lastError == "" {
+			lastError = "-"
+		}
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			v.Name, alias, desiredText(v.Status.DesiredOn), v.Status.State, v.Status.Health,
+			lastError, v.ID, forwardSummary(v.Forwards))
 	}
 	return table.Flush()
+}
+
+func forwardSummary(forwards []profile.Forward) string {
+	if len(forwards) == 0 {
+		return "-"
+	}
+	specs := make([]string, 0, len(forwards))
+	for _, forward := range forwards {
+		spec := string(forward.Kind) + " " + forward.Listen.String()
+		if forward.Target != nil {
+			spec += " -> " + forward.Target.String()
+		} else {
+			spec += " (SOCKS)"
+		}
+		specs = append(specs, spec)
+	}
+	return strings.Join(specs, "; ")
 }
 
 func writeProfileDetails(out io.Writer, v control.View) error {

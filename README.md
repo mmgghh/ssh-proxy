@@ -646,6 +646,12 @@ firewall on that server and connect to its LAN IP.
 
 ## Operate and troubleshoot tunnels
 
+Use `ssh-proxy list --text` for a table with profile IDs, SSH aliases,
+desired and observed state, probe health, the last error category, and the
+configured forwarding endpoints. Each forward shows its kind, listener,
+and fixed target or SOCKS mode. A remote listen port of `0` requests a
+server-assigned port.
+
 ```sh
 ssh-proxy list --text
 ssh-proxy on 'Netherlands SOCKS'
@@ -669,8 +675,7 @@ OpenSSH settings. The command view redacts inherited native proxy options.
 Planned commands show placeholders for the config and socket. After a
 launch, the view shows the paths and arguments from that attempt,
 even after the tunnel stops and those files are removed. A new attempt
-updates the view. Plain `status`
-and `list` return JSON.
+updates the view.
 
 In the dashboard, use the arrow keys to select
 a profile, Enter for details, `o` to turn it on, `x` to turn it off,
@@ -684,6 +689,35 @@ server allows the requested forwarding. If the listener is up but traffic
 fails, test the fixed target from the side that makes the connection. For
 a LAN connection, also check the bind address and the firewall on the
 listener's machine.
+
+### Use JSON in scripts and agents
+
+`ssh-proxy list --json` writes an array of profile views, or `[]` when
+there are no profiles. `ssh-proxy status --json PROFILE` writes one profile
+view. Plain `list` and `status` produce the same JSON as their explicit
+`--json` forms. Choose one output flag per command.
+
+```sh
+ssh-proxy list --json | jq '.[] | {id, name, forwards: (.forwards // []), status}'
+ssh-proxy status --json PROFILE_ID
+ssh-proxy history PROFILE_ID
+```
+
+Check the CLI exit code before consuming its output. Successful JSON
+commands write to stdout and errors go to stderr. Exit code `1` indicates
+an operational failure and `2` indicates invalid usage. When using a shell
+pipeline, enable pipeline failure propagation if your shell supports it.
+
+`status.desired_on` is the requested state and `status.state` is the
+observed state. `forwards` contains the effective saved configuration.
+`allocated_ports`, when present, maps zero-based forward indexes from the
+running session's launch configuration to server-assigned ports. Saved
+forwards can differ from launch settings after an edit or refresh.
+
+The [SSH Proxy agent skill](skills/ssh-proxy/SKILL.md) documents how to
+inspect profiles, interpret tunnel status and make changes through the CLI.
+Load it from the repository or place its `ssh-proxy` directory in your
+agent's skills directory.
 
 ## Preview and rehearse a migration
 
@@ -795,6 +829,13 @@ systemctl --user daemon-reload
 
 Package removal keeps profile data at
 `${XDG_STATE_HOME:-$HOME/.local/state}/ssh-proxy/state.json`.
+
+## Development
+
+Update the [SSH Proxy agent skill](skills/ssh-proxy/SKILL.md) in the same
+change whenever new development affects the CLI, JSON fields, profile
+workflows, or tunnel diagnostics. Check the README examples and skill
+commands against the current CLI before merging.
 
 ## License
 

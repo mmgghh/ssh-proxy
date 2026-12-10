@@ -222,6 +222,8 @@ func TestRunLocalErrors(t *testing.T) {
 		{"help", []string{"--help"}, 0, "register"},
 		{"command help", []string{"edit", "--help"}, 0, "--name"},
 		{"daemon unavailable", []string{"list"}, 1, "absent.sock"},
+		{"list format conflict", []string{"list", "--text", "--json"}, 2, "mutually exclusive"},
+		{"status format conflict", []string{"status", "--json", "--text", "example"}, 2, "mutually exclusive"},
 		{"invalid flag", []string{"register", "--not-a-flag"}, 2, "not-a-flag"},
 		{"invalid port", []string{"register", "--host", "example.test", "--name", "example", "--port", "65536"}, 2, "port"},
 		{"invalid forward", []string{"register", "--host", "example.test", "--name", "example", "-L", "8080"}, 2, "target"},
@@ -241,6 +243,69 @@ func TestRunLocalErrors(t *testing.T) {
 				t.Fatalf("output %q does not contain %q", output, test.want)
 			}
 		})
+	}
+}
+
+func TestListOutputFormats(t *testing.T) {
+	first := control.View{
+		ID: "example", Name: "Work tunnel", Alias: "work",
+		Status: supervisor.Status{
+			DesiredOn: true, State: supervisor.StateBackoff,
+			Health: supervisor.HealthUnknown, LastError: supervisor.FailureForward,
+		},
+		Forwards: []profile.Forward{
+			{Kind: profile.ForwardLocal, Listen: profile.Endpoint{Host: "::1", Port: 8080}, Target: &profile.Endpoint{Host: "app.example", Port: 80}},
+			{Kind: profile.ForwardRemote, Listen: profile.Endpoint{Port: 0}, Target: &profile.Endpoint{Host: "localhost", Port: 3000}},
+			{Kind: profile.ForwardDynamic, Listen: profile.Endpoint{Host: "*", Port: 1080}},
+			{Kind: profile.ForwardRemote, Listen: profile.Endpoint{Port: 1081}},
+		},
+	}
+	client := socketClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/v1/profiles" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		writeResponse(t, w, []control.View{first, {
+			ID: "empty", Name: "Empty", Status: supervisor.Status{State: supervisor.StateOff, Health: supervisor.HealthDisabled},
+		}})
+	}))
+	var stdout, stderr bytes.Buffer
+	if code := Run(context.Background(), client, []string{"list", "--json"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("list --json exited %d, stderr %q", code, stderr.String())
+	}
+	if plain := runCLI(t, client, 0, "list"); stdout.String() != plain {
+		t.Fatalf("explicit JSON differs from the default: %s", stdout.String())
+	}
+	var views []control.View
+	if err := json.Unmarshal(stdout.Bytes(), &views); err != nil || len(views) != 2 || !reflect.DeepEqual(views[0], first) {
+		t.Fatalf("JSON profile views = %+v, %v", views, err)
+	}
+	table := runCLI(t, client, 0, "list", "--text")
+	lines := strings.Split(strings.TrimSpace(table), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected one line per profile: %s", table)
+	}
+	for _, want := range []string{"HEALTH", "LAST ERROR", "FORWARDS"} {
+		if !strings.Contains(lines[0], want) {
+			t.Errorf("table is missing %q: %s", want, table)
+		}
+	}
+	for _, want := range []string{"unknown", "forward", "local [::1]:8080 -> app.example:80",
+		"remote 0 -> localhost:3000", "dynamic *:1080 (SOCKS)", "remote 1081 (SOCKS)"} {
+		if !strings.Contains(lines[1], want) {
+			t.Errorf("profile row is missing %q: %s", want, lines[1])
+		}
+	}
+	if want := []string{"Empty", "-", "off", "off", "disabled", "-", "empty", "-"}; !reflect.DeepEqual(strings.Fields(lines[2]), want) {
+		t.Errorf("empty profile row = %q, want columns %v", lines[2], want)
+	}
+}
+
+func TestListJSONEmpty(t *testing.T) {
+	client := socketClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeResponse(t, w, nil)
+	}))
+	if got := runCLI(t, client, 0, "list", "--json"); got != "[]\n" {
+		t.Fatalf("empty JSON list = %q, want an empty array", got)
 	}
 }
 
@@ -302,6 +367,7 @@ func TestRunUsesSocketForUpdatesAndDiagnostics(t *testing.T) {
 		{[]string{"edit", "example", "--name", "Renamed"}, 0, "updated"},
 		{[]string{"list"}, 0, `"name": "Original / Fixture"`},
 		{[]string{"status", "Original / Fixture"}, 0, `"last_error": "forward"`},
+		{[]string{"status", "--json", "example"}, 0, `"last_error": "forward"`},
 		{[]string{"history", "openssh-alias"}, 0, `"failure": "forward"`},
 		{[]string{"on", "Original / Fixture"}, 0, "accepted"},
 		{[]string{"off", "openssh-alias"}, 0, "accepted"},
